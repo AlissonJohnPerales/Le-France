@@ -10,7 +10,7 @@ export default function App() {
     <View style={styles.container}>
       {isWeb ? (
         <ImageBackground
-          source={{ uri: 'https://i.imgur.com/4QAxr2C.gif' }}
+          source={{ uri: 'https://m.media-amazon.com/images/I/A1btp-E1m6L.jpg' }}
           style={styles.background}
         />
       ) : (
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.4)',npm
+    backgroundColor: 'rgba(0,0,0,0.4)',
     paddingHorizontal: 20,
   },
   title: {
