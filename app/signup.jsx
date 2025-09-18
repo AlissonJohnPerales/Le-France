@@ -1,4 +1,7 @@
 import React, { useState, useRef } from "react";
+import { auth } from "../firebaseConfig";
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { router } from "expo-router";
 import {
   StyleSheet,
   Text,
@@ -41,23 +44,31 @@ export default function SignUp() {
 
     return tempErrors;
   };
+ 
+ const handleSignUp = async () => {
+  const tempErrors = validate();
+  setErrors(tempErrors);
 
-  const handleSignUp = () => {
-    const tempErrors = validate();
-    setErrors(tempErrors);
+  if (Object.keys(tempErrors).length === 0) {
+    setLoading(true);
+    try {
+      await createUserWithEmailAndPassword(auth, email, password);
 
-    if (Object.keys(tempErrors).length === 0) {
-      setLoading(true);
-      setTimeout(() => {
-        setLoading(false);
-        alert(`Account created for ${email}!`);
-        setEmail("");
-        setPassword("");
-        setConfirmPassword("");
-        Keyboard.dismiss();
-      }, 1000);
+      // ✅ Navigate to profile after successful signup
+      router.replace("/profile");
+
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
+      Keyboard.dismiss();
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setLoading(false);
     }
-  };
+  }
+};
+
 
   const renderInput = (
     iconName,

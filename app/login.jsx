@@ -1,4 +1,7 @@
 import React, { useState, useRef } from "react";
+import { auth } from "../firebaseConfig";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { router } from "expo-router";
 import {
   StyleSheet,
   Text,
@@ -35,22 +38,28 @@ export default function Login() {
     return tempErrors;
   };
 
-  const handleLogin = () => {
-    const tempErrors = validate();
-    setErrors(tempErrors);
+ const handleLogin = async () => {
+  const tempErrors = validate();
+  setErrors(tempErrors);
 
-    if (Object.keys(tempErrors).length === 0) {
-      setLoading(true);
-      setTimeout(() => {
-        setLoading(false);
-        alert(`Welcome back, ${email}!`);
-        setEmail("");
-        setPassword("");
-        Keyboard.dismiss();
-      }, 1000);
+  if (Object.keys(tempErrors).length === 0) {
+    setLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+
+      // ✅ Navigate to profile after successful login
+      router.replace("/profile");
+
+      setEmail("");
+      setPassword("");
+      Keyboard.dismiss();
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setLoading(false);
     }
-  };
-
+  }
+};
   const renderInput = (
     iconName,
     placeholder,
@@ -114,6 +123,7 @@ export default function Login() {
   );
 
   return (
+    
     <SafeAreaView style={styles.safeArea}>
       <ImageBackground
         source={{

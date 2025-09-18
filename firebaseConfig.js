@@ -1,25 +1,16 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
 
-// Optionally import the services that you want to use
-// import {...} from 'firebase/auth';
-// import {...} from 'firebase/database';
-// import {...} from 'firebase/firestore';
-// import {...} from 'firebase/functions';
-// import {...} from 'firebase/storage';
-
-// Initialize Firebase
 const firebaseConfig = {
-  apiKey: 'api-key',
-  authDomain: 'project-id.firebaseapp.com',
-  databaseURL: 'https://project-id.firebaseio.com',
-  projectId: 'project-id',
-  storageBucket: 'project-id.appspot.com',
-  messagingSenderId: 'sender-id',
-  appId: 'app-id',
-  measurementId: 'G-measurement-id',
+  apiKey: "AIzaSyAjxuYEgZf1fXYtZVsFVlbZYbINbCKtqnI",
+  authDomain: "mangavoyage-a9db8.firebaseapp.com",
+  projectId: "mangavoyage-a9db8",
+  storageBucket: "mangavoyage-a9db8.appspot.com", // ✅ FIXED
+  messagingSenderId: "249693100425",
+  appId: "1:249693100425:web:4ab55b0a0689ab213b2958",
 };
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app)
-// For more information on how to access Firebase in your project,
-// see the Firebase documentation: https://firebase.google.com/docs/web/setup#access-firebase
+export const auth = getAuth();
+export const db = getFirestore(app);
