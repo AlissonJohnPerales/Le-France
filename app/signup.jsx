@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { auth } from "../firebaseConfig";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { router } from "expo-router";
@@ -15,6 +15,7 @@ import {
   TouchableWithoutFeedback,
   ActivityIndicator,
   ImageBackground,
+  Animated,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Feather } from "@expo/vector-icons";
@@ -30,6 +31,21 @@ export default function SignUp() {
   const passwordRef = useRef(null);
   const confirmRef = useRef(null);
 
+  // Button scale and burst animation
+  const scaleButton = useRef(new Animated.Value(1)).current;
+  const burstAnim = useRef(new Animated.Value(0)).current;
+
+  // Floating spark animation
+  const sparkAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(sparkAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
+        Animated.timing(sparkAnim, { toValue: 0, duration: 1000, useNativeDriver: true }),
+      ])
+    ).start();
+  }, []);
+
   const validate = () => {
     const tempErrors = {};
     if (!email.trim()) tempErrors.email = "Email is required";
@@ -44,31 +60,43 @@ export default function SignUp() {
 
     return tempErrors;
   };
- 
- const handleSignUp = async () => {
-  const tempErrors = validate();
-  setErrors(tempErrors);
 
-  if (Object.keys(tempErrors).length === 0) {
-    setLoading(true);
-    try {
-      await createUserWithEmailAndPassword(auth, email, password);
+  const handleSignUp = async () => {
+    const tempErrors = validate();
+    setErrors(tempErrors);
 
-      // ✅ Navigate to profile after successful signup
-      router.replace("/profile");
-
-      setEmail("");
-      setPassword("");
-      setConfirmPassword("");
-      Keyboard.dismiss();
-    } catch (error) {
-      alert(error.message);
-    } finally {
-      setLoading(false);
+    if (Object.keys(tempErrors).length === 0) {
+      setLoading(true);
+      try {
+        await createUserWithEmailAndPassword(auth, email, password);
+        router.replace("/profile");
+        setEmail("");
+        setPassword("");
+        setConfirmPassword("");
+        Keyboard.dismiss();
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        setLoading(false);
+      }
     }
-  }
-};
+  };
 
+  const handlePress = async () => {
+    // Button press animation
+    Animated.sequence([
+      Animated.parallel([
+        Animated.timing(scaleButton, { toValue: 0.9, duration: 80, useNativeDriver: true }),
+        Animated.timing(burstAnim, { toValue: 1, duration: 80, useNativeDriver: true }),
+      ]),
+      Animated.parallel([
+        Animated.timing(scaleButton, { toValue: 1, duration: 80, useNativeDriver: true }),
+        Animated.timing(burstAnim, { toValue: 0, duration: 80, useNativeDriver: true }),
+      ]),
+    ]).start();
+
+    await handleSignUp();
+  };
 
   const renderInput = (
     iconName,
@@ -89,7 +117,7 @@ export default function SignUp() {
           placeholder={placeholder}
           placeholderTextColor="#999"
           value={value}
-          onChangeText={(text) => setValue(text)}
+          onChangeText={setValue}
           onBlur={() => setErrors(validate())}
           style={styles.input}
           secureTextEntry={secure}
@@ -115,19 +143,53 @@ export default function SignUp() {
 
         {renderInput("mail", "Email", email, setEmail, errors.email, null, false, passwordRef)}
         {renderInput("lock", "Password", password, setPassword, errors.password, passwordRef, true, confirmRef)}
-        {renderInput("lock", "Confirm Password", confirmPassword, setConfirmPassword, errors.confirmPassword, confirmRef, true, null, handleSignUp)}
+        {renderInput("lock", "Confirm Password", confirmPassword, setConfirmPassword, errors.confirmPassword, confirmRef, true, null, handlePress)}
 
+        {/* Sign Up Button with burst and spark */}
+        <Animated.View style={{ transform: [{ scale: scaleButton }] }}>
+          <TouchableOpacity
+            style={[styles.button, loading && { opacity: 0.7 }]}
+            onPress={handlePress}
+            disabled={loading}
+            activeOpacity={0.8}
+          >
+            <Animated.View
+              style={[
+                styles.burst,
+                {
+                  transform: [{ scale: burstAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 2] }) }],
+                  opacity: burstAnim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
+                },
+              ]}
+            />
+            {loading ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <>
+                <Text style={styles.buttonText}>Create Account</Text>
+                <Animated.View
+                  style={[
+                    styles.spark,
+                    {
+                      opacity: sparkAnim,
+                      transform: [
+                        { translateY: sparkAnim.interpolate({ inputRange: [0, 1], outputRange: [-5, -15] }) },
+                      ],
+                    },
+                  ]}
+                />
+              </>
+            )}
+          </TouchableOpacity>
+        </Animated.View>
+
+        {/* Login Button */}
         <TouchableOpacity
-          style={[styles.button, loading && { opacity: 0.7 }]}
-          onPress={handleSignUp}
-          disabled={loading}
+          style={[styles.button, styles.loginButton]}
+          onPress={() => router.push("/login")}
           activeOpacity={0.8}
         >
-          {loading ? (
-            <ActivityIndicator color="#fff" size="small" />
-          ) : (
-            <Text style={styles.buttonText}>Create Account</Text>
-          )}
+          <Text style={styles.buttonText}>Login</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -136,13 +198,24 @@ export default function SignUp() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ImageBackground
-        source={{
-          uri: "https://m.media-amazon.com/images/I/A1btp-E1m6L.jpg",
-        }}
+        source={{ uri: "https://m.media-amazon.com/images/I/A1btp-E1m6L.jpg" }}
         resizeMode="cover"
         style={styles.imageBackground}
         imageStyle={{ opacity: 0.6 }}
       >
+        {/* Manga speed lines */}
+        <View style={styles.speedLines}>
+          {Array.from({ length: 20 }).map((_, i) => (
+            <View
+              key={i}
+              style={[
+                styles.line,
+                { top: i * 30, left: -100 + i * 50 },
+              ]}
+            />
+          ))}
+        </View>
+
         {Platform.OS === "web" ? (
           formContent
         ) : (
@@ -173,23 +246,30 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
   },
   card: {
-    backgroundColor: "rgba(255, 255, 255, 0.9)",
-    borderRadius: 12,
+    backgroundColor: "rgba(255, 255, 255, 0.85)",
+    borderRadius: 16,
     padding: 24,
     shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 5,
     maxWidth: 480,
     alignSelf: "center",
     width: "100%",
+    borderWidth: 3,
+    borderColor: "#fff",
+    zIndex: 2,
   },
   title: {
-    fontSize: 28,
-    fontWeight: "bold",
+    fontSize: 32,
+    fontWeight: "900",
     color: "#222",
     textAlign: "center",
     marginBottom: 24,
+    fontFamily: Platform.OS === "web" ? "M PLUS Rounded 1c" : "sans-serif",
+    textShadowColor: "#ff2d55",
+    textShadowOffset: { width: 2, height: 2 },
+    textShadowRadius: 6,
   },
   inputGroup: { marginBottom: 16 },
   inputContainer: {
@@ -198,8 +278,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#ddd",
     backgroundColor: "#fafafa",
-    borderRadius: 8,
+    borderRadius: 12,
     paddingHorizontal: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 1, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
   },
   input: {
     flex: 1,
@@ -207,16 +291,74 @@ const styles = StyleSheet.create({
     paddingLeft: 8,
     fontSize: 18,
     color: "#333",
+    fontFamily: Platform.OS === "web" ? "Comic Neue" : "sans-serif",
   },
-  inputIcon: { marginRight: 8 },
+  inputIcon: { marginRight: 8, color: "#555" },
   inputError: { borderColor: "#ef476f" },
   errorText: { color: "#ef476f", marginTop: 6, fontSize: 13 },
   button: {
-    backgroundColor: "#222",
+    backgroundColor: "#ff4757",
     paddingVertical: 16,
-    borderRadius: 8,
+    borderRadius: 30,
     marginTop: 10,
     alignItems: "center",
+    borderWidth: 3,
+    borderColor: "#fff",
+    shadowColor: "#000",
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 4,
+    overflow: "visible",
   },
-  buttonText: { color: "#fff", fontWeight: "bold", fontSize: 18 },
+  loginButton: {
+    backgroundColor: "#4ecdc4",
+    borderWidth: 3,
+    borderColor: "#fff",
+    marginTop: 12,
+  },
+  buttonText: {
+    color: "#fff",
+    fontWeight: "900",
+    fontSize: 18,
+    textShadowColor: "#000",
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 3,
+    fontFamily: Platform.OS === "web" ? "M PLUS Rounded 1c" : "sans-serif",
+  },
+  spark: {
+    position: "absolute",
+    width: 6,
+    height: 6,
+    backgroundColor: "#fff",
+    borderRadius: 3,
+    top: -10,
+    right: 20,
+  },
+  burst: {
+    position: "absolute",
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: "#fff",
+    backgroundColor: "rgba(255,255,255,0.2)",
+    top: "50%",
+    left: "50%",
+    marginLeft: -30,
+    marginTop: -30,
+    zIndex: 0,
+  },
+  speedLines: {
+    position: "absolute",
+    width: "200%",
+    height: "200%",
+    transform: [{ rotate: "-25deg" }],
+    zIndex: 0,
+  },
+  line: {
+    position: "absolute",
+    width: 2,
+    height: 120,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
 });
