@@ -1,301 +1,326 @@
-import React, { useEffect, useState, useRef } from "react";
+// app/profile.jsx
+import React, { useState, useEffect } from "react";
 import {
-  StyleSheet,
-  Text,
   View,
-  TouchableOpacity,
-  Image,
+  Text,
   TextInput,
-  Alert,
-  ScrollView,
-  ImageBackground,
-  Modal,
-  Animated,
+  Button,
   FlatList,
+  Image,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
-import { auth, db } from "../firebaseConfig";
+import { auth } from "../firebaseConfig";
 import {
+  getFirestore,
   doc,
   getDoc,
   setDoc,
   collection,
   addDoc,
-  onSnapshot,
-  deleteDoc,
   updateDoc,
+  deleteDoc,
+  onSnapshot,
 } from "firebase/firestore";
-import { signOut, updateProfile } from "firebase/auth";
-import { router } from "expo-router";
-import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
-export default function Profile() {
+const db = getFirestore();
+
+export default function ProfileScreen() {
   const user = auth.currentUser;
-  const [name, setName] = useState("");
-  const [photo, setPhoto] = useState(null);
-  const [newItem, setNewItem] = useState("");
-  const [bucketList, setBucketList] = useState([]);
-  const [editModalVisible, setEditModalVisible] = useState(false);
-  const [editText, setEditText] = useState("");
-  const [editId, setEditId] = useState(null);
+  const [profile, setProfile] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+  });
 
-  const storage = getStorage();
+  const [reservations, setReservations] = useState([]);
+  const [favorites, setFavorites] = useState([]);
 
-  const saveAnim = useRef(new Animated.Value(1)).current;
-  const addAnim = useRef(new Animated.Value(1)).current;
-  const logoutAnim = useRef(new Animated.Value(1)).current;
+  // Reservation form
+  const [resForm, setResForm] = useState({ date: "", time: "", guests: "" });
+  const [editingResId, setEditingResId] = useState(null);
 
-  // Animated values for each bucket list item
-  const animatedItems = useRef({}).current;
+  // Favorites form
+  const [favForm, setFavForm] = useState({ name: "", image: "" });
+  const [editingFavId, setEditingFavId] = useState(null);
 
+  // Load profile
   useEffect(() => {
-    const loadProfile = async () => {
-      if (!user) return;
+    if (user) {
       const docRef = doc(db, "users", user.uid);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        setName(data.name || "");
-        setPhoto(data.photo || null);
-      } else {
-        setName(user.displayName || "");
-        setPhoto(user.photoURL || null);
-      }
-    };
-    loadProfile();
+      getDoc(docRef).then((snap) => {
+        if (snap.exists()) setProfile(snap.data());
+      });
+    }
   }, [user]);
 
+  // Realtime reservations
   useEffect(() => {
     if (!user) return;
-    const listRef = collection(db, "users", user.uid, "bucketList");
-    const unsubscribe = onSnapshot(listRef, (snapshot) => {
-      const items = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-      setBucketList(items);
-
-      // Initialize animated value for new items
-      items.forEach((item) => {
-        if (!animatedItems[item.id]) animatedItems[item.id] = new Animated.Value(0);
-      });
-    });
-    return unsubscribe;
+    const unsub = onSnapshot(
+      collection(db, "users", user.uid, "reservations"),
+      (snapshot) => {
+        setReservations(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      }
+    );
+    return unsub;
   }, [user]);
 
-  const pickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-    });
-
-    if (!result.canceled) setPhoto(result.assets[0].uri);
-  };
-
-  const animateButton = async (anim) => {
-    Animated.sequence([
-      Animated.timing(anim, { toValue: 0.9, duration: 80, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: 1, duration: 80, useNativeDriver: true }),
-    ]).start();
-  };
-
-  const saveProfile = async () => {
-    await animateButton(saveAnim);
-    try {
-      let photoURL = photo;
-
-      if (photo && photo.startsWith("file:")) {
-        const response = await fetch(photo);
-        const blob = await response.blob();
-        const storageRef = ref(storage, `profilePics/${user.uid}.jpg`);
-        await uploadBytes(storageRef, blob);
-        photoURL = await getDownloadURL(storageRef);
+  // Realtime favorites
+  useEffect(() => {
+    if (!user) return;
+    const unsub = onSnapshot(
+      collection(db, "users", user.uid, "favorites"),
+      (snapshot) => {
+        setFavorites(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
       }
-
-      await setDoc(doc(db, "users", user.uid), { name, photo: photoURL }, { merge: true });
-      await updateProfile(user, { displayName: name, photoURL });
-      Alert.alert("✅ Profile updated!");
-    } catch (error) {
-      console.error(error);
-      Alert.alert("Error updating profile");
-    }
-  };
-
-  const addItem = async () => {
-    await animateButton(addAnim);
-    if (!newItem.trim()) return;
-    const docRef = await addDoc(collection(db, "users", user.uid, "bucketList"), { text: newItem });
-    animatedItems[docRef.id] = new Animated.Value(0);
-    Animated.spring(animatedItems[docRef.id], { toValue: 1, useNativeDriver: true, friction: 5 }).start();
-    setNewItem("");
-  };
-
-  const deleteItem = async (id) => {
-    await deleteDoc(doc(db, "users", user.uid, "bucketList", id));
-    Alert.alert("🗑️ Item removed!");
-  };
-
-  const openEditModal = (id, currentText) => {
-    setEditId(id);
-    setEditText(currentText);
-    setEditModalVisible(true);
-  };
-
-  const saveEdit = async () => {
-    if (editId && editText.trim()) {
-      await updateDoc(doc(db, "users", user.uid, "bucketList", editId), { text: editText });
-      Alert.alert("✅ Item updated!");
-    }
-    setEditModalVisible(false);
-    setEditId(null);
-    setEditText("");
-  };
-
-  const handleLogout = async () => {
-    await animateButton(logoutAnim);
-    await signOut(auth);
-    router.replace("/");
-  };
-
-  const renderItem = ({ item }) => {
-    const anim = animatedItems[item.id] || new Animated.Value(1);
-    return (
-      <Animated.View
-        style={{
-          opacity: anim,
-          transform: [
-            { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) },
-          ],
-          marginBottom: 15,
-        }}
-      >
-        <View style={styles.postCard}>
-          {/* Header with avatar + username */}
-          <View style={styles.postHeader}>
-            <Image source={{ uri: photo || "https://via.placeholder.com/40" }} style={styles.postAvatar} />
-            <Text style={styles.postUsername}>{name || "User"}</Text>
-          </View>
-
-          {/* Post content */}
-          <Text style={styles.postText}>{item.text}</Text>
-
-          {/* Actions */}
-          <View style={styles.postActions}>
-            <TouchableOpacity onPress={() => openEditModal(item.id, item.text)}>
-              <Text style={styles.edit}>✏️</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => deleteItem(item.id)}>
-              <Text style={styles.delete}>❌</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Animated.View>
     );
+    return unsub;
+  }, [user]);
+
+  // Save Profile
+  const saveProfile = async () => {
+    if (user) {
+      await setDoc(doc(db, "users", user.uid), profile, { merge: true });
+      alert("Profile updated!");
+    }
+  };
+
+  // Save Reservation
+  const saveReservation = async () => {
+    if (!resForm.date || !resForm.time || !resForm.guests) return;
+
+    if (editingResId) {
+      await updateDoc(doc(db, "users", user.uid, "reservations", editingResId), {
+        ...resForm,
+        guests: parseInt(resForm.guests),
+      });
+      setEditingResId(null);
+    } else {
+      await addDoc(collection(db, "users", user.uid, "reservations"), {
+        ...resForm,
+        guests: parseInt(resForm.guests),
+        status: "Pending",
+      });
+    }
+    setResForm({ date: "", time: "", guests: "" });
+  };
+
+  const deleteReservation = async (id) => {
+    await deleteDoc(doc(db, "users", user.uid, "reservations", id));
+  };
+
+  const confirmReservation = async (id) => {
+    await updateDoc(doc(db, "users", user.uid, "reservations", id), {
+      status: "Confirmed",
+    });
+  };
+
+  const startEditingReservation = (res) => {
+    setEditingResId(res.id);
+    setResForm({
+      date: res.date,
+      time: res.time,
+      guests: res.guests.toString(),
+    });
+  };
+
+  // Save Favorite
+  const saveFavorite = async () => {
+    if (!favForm.name || !favForm.image) return;
+
+    if (editingFavId) {
+      await updateDoc(doc(db, "users", user.uid, "favorites", editingFavId), favForm);
+      setEditingFavId(null);
+    } else {
+      await addDoc(collection(db, "users", user.uid, "favorites"), favForm);
+    }
+    setFavForm({ name: "", image: "" });
+  };
+
+  const deleteFavorite = async (id) => {
+    await deleteDoc(doc(db, "users", user.uid, "favorites", id));
+  };
+
+  const startEditingFavorite = (fav) => {
+    setEditingFavId(fav.id);
+    setFavForm({ name: fav.name, image: fav.image });
+  };
+
+  // 🔹 Logout Function
+  const handleLogout = async () => {
+    try {
+      await auth.signOut();
+      alert("You have been logged out!");
+    } catch (error) {
+      alert("Logout failed: " + error.message);
+    }
   };
 
   return (
-    <ImageBackground source={{ uri: "https://giffiles.alphacoders.com/221/221581.gif" }} style={styles.background}>
-      <View style={styles.overlay}>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <Text style={styles.sectionTitle}>👤 Profile Info</Text>
+    <ScrollView style={styles.container}>
+      {/* Profile Header */}
+      <View style={styles.header}>
+        <Image
+          source={{ uri: "https://imgs.search.brave.com/9j_BKNtZkXd55LIqhuOIWPOJnzCrcIJF6XG3N1_aqa4/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9pLnBp/bmltZy5jb20vb3Jp/Z2luYWxzL2ExL2Q4/LzYyL2ExZDg2Mjcx/MWJhNTFmMmExOWM2/YzBjNGE4OTFlYjQy/LmpwZw" }}
+          style={styles.avatar}
+        />
+        <Text style={styles.name}>
+          {profile.firstName} {profile.lastName}
+        </Text>
+        <Text>Member since 2020</Text>
 
-          <TouchableOpacity onPress={pickImage}>
-            {photo ? (
-              <Image source={{ uri: photo }} style={styles.avatar} />
-            ) : (
-              <View style={[styles.avatar, styles.placeholder]}>
-                <Text style={{ color: "#aaa" }}>Pick Photo</Text>
-              </View>
-            )}
-          </TouchableOpacity>
+        {/* 🔹 Logout Button */}
+        <Button title="Logout" color="red" onPress={handleLogout} />
+      </View>
 
-          <TextInput
-            style={styles.input}
-            placeholder="Enter your name"
-            placeholderTextColor="#999"
-            value={name}
-            onChangeText={setName}
-          />
+      {/* Profile Form */}
+      <Text style={styles.sectionTitle}>Personal Information</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="First Name"
+        value={profile.firstName}
+        onChangeText={(t) => setProfile({ ...profile, firstName: t })}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Last Name"
+        value={profile.lastName}
+        onChangeText={(t) => setProfile({ ...profile, lastName: t })}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Email"
+        value={profile.email}
+        onChangeText={(t) => setProfile({ ...profile, email: t })}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Phone"
+        value={profile.phone}
+        onChangeText={(t) => setProfile({ ...profile, phone: t })}
+      />
+      <Button title="Save Profile" onPress={saveProfile} />
 
-          <Animated.View style={{ transform: [{ scale: saveAnim }] }}>
-            <TouchableOpacity style={styles.saveBtn} onPress={saveProfile}>
-              <Text style={styles.saveText}>Save Profile</Text>
-            </TouchableOpacity>
-          </Animated.View>
+      {/* Reservations */}
+      <Text style={styles.sectionTitle}>Upcoming Reservations</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Date (YYYY-MM-DD)"
+        value={resForm.date}
+        onChangeText={(t) => setResForm({ ...resForm, date: t })}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Time (e.g. 7:30 PM)"
+        value={resForm.time}
+        onChangeText={(t) => setResForm({ ...resForm, time: t })}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Guests"
+        keyboardType="numeric"
+        value={resForm.guests}
+        onChangeText={(t) => setResForm({ ...resForm, guests: t })}
+      />
+      <Button
+        title={editingResId ? "Update Reservation" : "Add Reservation"}
+        onPress={saveReservation}
+      />
 
-          <Text style={styles.sectionTitle}>📋 My Bucket List</Text>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Add to bucket list..."
-            placeholderTextColor="#999"
-            value={newItem}
-            onChangeText={setNewItem}
-          />
-          <Animated.View style={{ transform: [{ scale: addAnim }] }}>
-            <TouchableOpacity style={styles.addBtn} onPress={addItem}>
-              <Text style={styles.saveText}>Add Item</Text>
-            </TouchableOpacity>
-          </Animated.View>
-
-          <FlatList
-            data={bucketList}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={{ paddingBottom: 30 }}
-          />
-
-          <Animated.View style={{ transform: [{ scale: logoutAnim }] }}>
-            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-              <Text style={styles.logoutText}>Logout</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </ScrollView>
-
-        {/* Edit Modal */}
-        <Modal visible={editModalVisible} transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Edit Item</Text>
-              <TextInput style={styles.input} value={editText} onChangeText={setEditText} />
-              <View style={styles.modalActions}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditModalVisible(false)}>
-                  <Text style={styles.saveText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.saveBtn} onPress={saveEdit}>
-                  <Text style={styles.saveText}>Save</Text>
-                </TouchableOpacity>
-              </View>
+      <FlatList
+        data={reservations}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={styles.card}>
+            <Text>
+              {item.date} - {item.time}
+            </Text>
+            <Text>
+              {item.guests} Guests - {item.status}
+            </Text>
+            <View style={{ flexDirection: "row", marginTop: 5, gap: 5 }}>
+              <Button title="Edit" onPress={() => startEditingReservation(item)} />
+              <Button
+                title="Confirm"
+                color="green"
+                onPress={() => confirmReservation(item.id)}
+              />
+              <Button
+                title="Delete"
+                color="red"
+                onPress={() => deleteReservation(item.id)}
+              />
             </View>
           </View>
-        </Modal>
-      </View>
-    </ImageBackground>
+        )}
+      />
+
+      {/* Favorites */}
+      <Text style={styles.sectionTitle}>Favorite Dishes</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Dish Name"
+        value={favForm.name}
+        onChangeText={(t) => setFavForm({ ...favForm, name: t })}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Image URL"
+        value={favForm.image}
+        onChangeText={(t) => setFavForm({ ...favForm, image: t })}
+      />
+      <Button
+        title={editingFavId ? "Update Favorite" : "Add Favorite"}
+        onPress={saveFavorite}
+      />
+
+      <FlatList
+        horizontal
+        data={favorites}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={styles.card}>
+            <Image
+              source={{ uri: item.image }}
+              style={{ width: 80, height: 80, borderRadius: 8 }}
+            />
+            <Text>{item.name}</Text>
+            <View style={{ flexDirection: "row", gap: 5 }}>
+              <Button title="Edit" onPress={() => startEditingFavorite(item)} />
+              <Button
+                title="Remove"
+                color="red"
+                onPress={() => deleteFavorite(item.id)}
+              />
+            </View>
+          </View>
+        )}
+      />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  background: { flex: 1, resizeMode: "cover" },
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
-  scroll: { alignItems: "center", padding: 20, paddingBottom: 40 },
-  sectionTitle: { fontSize: 22, fontWeight: "900", color: "#fff", marginBottom: 15, marginTop: 25, textAlign: "center", textShadowColor: "rgba(0,0,0,0.7)", textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 3 },
-  avatar: { width: 120, height: 120, borderRadius: 60, marginBottom: 20, borderWidth: 3, borderColor: "#ff6b6b" },
-  placeholder: { backgroundColor: "#333", alignItems: "center", justifyContent: "center" },
-  input: { width: 280, backgroundColor: "rgba(34,34,34,0.8)", color: "#fff", paddingVertical: 12, paddingHorizontal: 15, borderRadius: 15, marginBottom: 15, fontSize: 16 },
-  saveBtn: { backgroundColor: "#ff6b6b", paddingVertical: 12, borderRadius: 25, alignItems: "center", marginBottom: 15, width: 140, borderWidth: 2, borderColor: "#fff" },
-  addBtn: { backgroundColor: "#1e90ff", paddingVertical: 12, borderRadius: 25, alignItems: "center", marginBottom: 20, width: 140, borderWidth: 2, borderColor: "#fff" },
-  logoutBtn: { backgroundColor: "#ff4757", paddingVertical: 12, borderRadius: 25, alignItems: "center", marginTop: 30, width: 160, borderWidth: 2, borderColor: "#fff" },
-  saveText: { color: "#fff", fontWeight: "900", fontSize: 15, textAlign: "center", textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2 },
-  postCard: { backgroundColor: "#222", borderRadius: 15, padding: 15, width: 280, borderWidth: 2, borderColor: "#fff", shadowColor: "#000", shadowOpacity: 0.3, shadowOffset: { width: 2, height: 2 }, shadowRadius: 4 },
-  postHeader: { flexDirection: "row", alignItems: "center", marginBottom: 10 },
-  postAvatar: { width: 36, height: 36, borderRadius: 18, marginRight: 10 },
-  postUsername: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  postText: { color: "#fff", fontSize: 16, marginBottom: 10 },
-  postActions: { flexDirection: "row", justifyContent: "flex-end" },
-  edit: { marginRight: 12, color: "#ffdc00", fontSize: 18 },
-  delete: { color: "#ff3f3f", fontSize: 18 },
-  modalOverlay: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.6)" },
-  modalContent: { width: 300, backgroundColor: "#222", borderRadius: 16, padding: 20, alignItems: "center", borderWidth: 2, borderColor: "#fff" },
-  modalTitle: { fontSize: 18, fontWeight: "700", color: "#fff", marginBottom: 15 },
-  modalActions: { flexDirection: "row", marginTop: 10, justifyContent: "space-between", width: "100%" },
-  cancelBtn: { backgroundColor: "#888", paddingVertical: 10, borderRadius: 20, alignItems: "center", width: "45%" },
+  container: { flex: 1, backgroundColor: "#f9f9f9", padding: 16 },
+  header: { alignItems: "center", marginBottom: 20 },
+  avatar: { width: 100, height: 100, borderRadius: 50, marginBottom: 10 },
+  name: { fontSize: 22, fontWeight: "bold" },
+  sectionTitle: { fontSize: 18, fontWeight: "bold", marginVertical: 10 },
+  input: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    padding: 8,
+    borderRadius: 8,
+    marginBottom: 10,
+  },
+  card: {
+    backgroundColor: "white",
+    padding: 10,
+    marginVertical: 6,
+    borderRadius: 8,
+    elevation: 2,
+  },
 });

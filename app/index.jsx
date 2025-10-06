@@ -7,16 +7,17 @@ import {
   ImageBackground,
   Platform,
   Animated,
-  Image,
 } from "react-native";
-import { Link } from "expo-router";
+import { useRouter, Link } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useAuth } from "./context/AuthContext"; // ✅ import auth context
 
-export default function App() {
-  const isWeb = Platform.OS === "web";
+export default function RestaurantHero() {
+  const router = useRouter();
+  const { user } = useAuth(); // ✅ check logged-in user
 
-  const scaleSignUp = useRef(new Animated.Value(1)).current;
-  const scaleLogin = useRef(new Animated.Value(1)).current;
+  const scaleReserve = useRef(new Animated.Value(1)).current;
+  const scaleMenu = useRef(new Animated.Value(1)).current;
 
   const animateButton = (anim) => {
     Animated.sequence([
@@ -25,7 +26,7 @@ export default function App() {
     ]).start();
   };
 
-  // Floating spark animation
+  // Spark animation
   const sparkAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.loop(
@@ -37,57 +38,35 @@ export default function App() {
   }, []);
 
   const backgroundUri = Platform.select({
-    web: "https://m.media-amazon.com/images/I/A1btp-E1m6L.jpg",
-    default: "https://i.ibb.co/Yd5vK8y/manga-background-mobile.jpg",
+    web: "https://static.photos/food/1200x630/42",
+    default: "https://i.ibb.co/J2qQ8N9/restaurant-mobile.jpg",
   });
+
+  // ✅ Reserve button handler
+  const handleReserve = () => {
+    animateButton(scaleReserve);
+    if (user) {
+      router.push("/signup");
+    } else {
+      router.push("/login");
+    }
+  };
 
   return (
     <View style={styles.container}>
-      <ImageBackground source={{ uri: backgroundUri }} style={styles.background} blurRadius={2} />
+      <ImageBackground source={{ uri: backgroundUri }} style={styles.background}>
+        <View style={styles.overlay}>
+          <Text style={styles.title}>Le France</Text>
+          <Text style={styles.subtitle}>Authentic French Cuisine</Text>
 
-      {/* Manga speed lines */}
-      <View style={styles.speedLines}>
-        {Array.from({ length: 20 }).map((_, i) => (
-          <View
-            key={i}
-            style={[
-              styles.line,
-              {
-                top: i * 30,
-                left: -100 + i * 50,
-              },
-            ]}
-          />
-        ))}
-      </View>
-
-      <View style={styles.overlay}>
-        {/* Action lines behind logo */}
-        <View style={styles.actionLines} />
-
-        <Image
-          source={{
-            uri: "https://thumb.ac-illust.com/eb/eb8d31015f7dbe4a854dd3d22cee1ea0_t.jpeg",
-          }}
-          style={styles.logoImage}
-        />
-
-        <Text style={styles.logo}>MangaVoyage</Text>
-
-        <View style={styles.speechBubble}>
-          <Text style={styles.subtitle}>
-            Embark on your journey through the world of manga!
-          </Text>
-        </View>
-
-        <View style={styles.buttonContainer}>
-          <Link href="./signup" asChild>
-            <Animated.View style={{ transform: [{ scale: scaleSignUp }] }}>
+          <View style={styles.buttonContainer}>
+            {/* Reserve a Table Button */}
+            <Animated.View style={{ transform: [{ scale: scaleReserve }] }}>
               <TouchableOpacity
-                onPress={() => animateButton(scaleSignUp)}
-                style={[styles.button, styles.signupButton, styles.comicBorder]}
+                onPress={handleReserve}
+                style={[styles.button, styles.reserveButton]}
               >
-                <Text style={styles.buttonText}>Sign Up</Text>
+                <Text style={styles.buttonText}>Reserve a Table</Text>
                 <Animated.View
                   style={[
                     styles.spark,
@@ -95,7 +74,10 @@ export default function App() {
                       opacity: sparkAnim,
                       transform: [
                         {
-                          translateY: sparkAnim.interpolate({ inputRange: [0, 1], outputRange: [-5, -15] }),
+                          translateY: sparkAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [-5, -15],
+                          }),
                         },
                       ],
                     },
@@ -103,34 +85,37 @@ export default function App() {
                 />
               </TouchableOpacity>
             </Animated.View>
-          </Link>
 
-          <Link href="./login" asChild>
-            <Animated.View style={{ transform: [{ scale: scaleLogin }] }}>
-              <TouchableOpacity
-                onPress={() => animateButton(scaleLogin)}
-                style={[styles.button, styles.loginButton, styles.comicBorder]}
-              >
-                <Text style={styles.buttonText}>Login</Text>
-                <Animated.View
-                  style={[
-                    styles.spark,
-                    {
-                      opacity: sparkAnim,
-                      transform: [
-                        {
-                          translateY: sparkAnim.interpolate({ inputRange: [0, 1], outputRange: [-5, -15] }),
-                        },
-                      ],
-                    },
-                  ]}
-                />
-              </TouchableOpacity>
-            </Animated.View>
-          </Link>
+            {/* Menu Button */}
+            <Link href="./login" asChild>
+              <Animated.View style={{ transform: [{ scale: scaleMenu }] }}>
+                <TouchableOpacity
+                  onPress={() => animateButton(scaleMenu)}
+                  style={[styles.button, styles.menuButton]}
+                >
+                  <Text style={styles.buttonText}>View Menu</Text>
+                  <Animated.View
+                    style={[
+                      styles.spark,
+                      {
+                        opacity: sparkAnim,
+                        transform: [
+                          {
+                            translateY: sparkAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [-5, -15],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                  />
+                </TouchableOpacity>
+              </Animated.View>
+            </Link>
+          </View>
         </View>
-      </View>
-
+      </ImageBackground>
       <StatusBar style="light" />
     </View>
   );
@@ -138,85 +123,31 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  background: { ...StyleSheet.absoluteFillObject },
+  background: { flex: 1, resizeMode: "cover" },
   overlay: {
     flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.45)",
     paddingHorizontal: 20,
   },
-  speedLines: {
-    position: "absolute",
-    width: "200%",
-    height: "200%",
-    transform: [{ rotate: "-25deg" }],
-    zIndex: 0,
-  },
-  line: {
-    position: "absolute",
-    width: 2,
-    height: 120,
-    backgroundColor: "rgba(255,255,255,0.2)",
-  },
-  actionLines: {
-    position: "absolute",
-    width: 300,
-    height: 300,
-    borderWidth: 2,
-    borderColor: "#fff",
-    borderRadius: 150,
-    zIndex: 1,
-    opacity: 0.15,
-  },
-  logoImage: {
-    width: 100,
-    height: 100,
-    marginBottom: 20,
-    borderRadius: 50,
-    borderWidth: 3,
-    borderColor: "#fff",
-    shadowColor: "#fff",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 10,
-    zIndex: 2,
-  },
-  logo: {
-    fontSize: 40,
+  title: {
+    fontSize: 42,
     fontWeight: "900",
     color: "#fff",
-    marginBottom: 12,
+    marginBottom: 10,
     textAlign: "center",
-    textShadowColor: "#ff2d55",
+    textShadowColor: "#000",
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 6,
-    fontFamily: Platform.OS === "web" ? "M PLUS Rounded 1c" : "sans-serif",
-    zIndex: 2,
-  },
-  speechBubble: {
-    backgroundColor: "rgba(255,255,255,0.85)",
-    borderRadius: 20,
-    padding: 15,
-    marginBottom: 30,
-    borderWidth: 3,
-    borderColor: "#000",
-    maxWidth: 300,
-    shadowColor: "#000",
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 0.7,
-    shadowRadius: 4,
-    zIndex: 2,
   },
   subtitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#000",
+    fontSize: 18,
+    color: "#ddd",
+    marginBottom: 40,
     textAlign: "center",
-    lineHeight: 22,
-    fontFamily: Platform.OS === "web" ? "Comic Neue" : "sans-serif",
   },
-  buttonContainer: { alignItems: "center", zIndex: 2 },
+  buttonContainer: { alignItems: "center" },
   button: {
     paddingVertical: 12,
     paddingHorizontal: 35,
@@ -224,11 +155,13 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     alignItems: "center",
     justifyContent: "center",
-    minWidth: 150,
+    minWidth: 180,
     overflow: "visible",
+    borderWidth: 2,
+    borderColor: "#fff",
   },
-  signupButton: { backgroundColor: "#ff4757" },
-  loginButton: { backgroundColor: "#1e90ff" },
+  reserveButton: { backgroundColor: "#d35400" },
+  menuButton: { backgroundColor: "#2980b9" },
   buttonText: {
     color: "#fff",
     fontSize: 18,
@@ -236,14 +169,6 @@ const styles = StyleSheet.create({
     textShadowColor: "#000",
     textShadowOffset: { width: 1, height: 1 },
     textShadowRadius: 3,
-  },
-  comicBorder: {
-    borderWidth: 3,
-    borderColor: "#fff",
-    shadowColor: "#000",
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 0.6,
-    shadowRadius: 4,
   },
   spark: {
     position: "absolute",
